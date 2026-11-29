@@ -388,7 +388,7 @@ function route() {
     default: V.notfound();
   }
   if (!keepScroll && parts[0] !== "page" && !(parts[0] === "numbers" && parts[1])) window.scrollTo(0, 0);
-  document.title = (($("main h1") || {}).textContent || "الخطة الخمسية الحادية عشرة") + " — دليل الخطة 11";
+  document.title = ((($("main h1") || {}).firstChild || {}).textContent || "الخطة الخمسية الحادية عشرة").trim() + " — دليل الخطة 11";
 }
 
 /* ── التشغيل ── */
