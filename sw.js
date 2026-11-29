@@ -1,8 +1,8 @@
 // الخطة 11: يعمل بدون إنترنت. الصفحة والبيانات والكود من الشبكة أولاً، وصور الصفحات من الذاكرة أولاً.
-const VERSION = "p11-20261129a";
+const VERSION = "p11-20261129b";
 const SHELL = ["./", "index.html", "css/app.css", "js/app.js", "data/plan.json", "fonts/fonts.css", "manifest.webmanifest", "icons/icon-192.png",
   "fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2", "fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2", "fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2",
-  "fonts/ibm-plex-sans-arabic-latin-400-normal.woff2", "fonts/readex-pro-arabic-500-normal.woff2", "fonts/readex-pro-arabic-600-normal.woff2", "fonts/readex-pro-arabic-700-normal.woff2"];
+  "fonts/ibm-plex-sans-arabic-latin-400-normal.woff2", "fonts/alexandria-arabic-600-normal.woff2", "fonts/alexandria-arabic-700-normal.woff2", "fonts/alexandria-arabic-800-normal.woff2"];
 self.addEventListener("install", e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {
