@@ -1,0 +1,418 @@
+/* الخطة الخمسية الحادية عشرة — دليل تفاعلي (بلا مكتبات خارجية) */
+"use strict";
+(() => {
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const main = $("#main");
+let D = null, IDX = [], ENT = [];
+
+/* ── تطبيع عربي للبحث ── */
+const norm = s => String(s || "").replace(/[ً-ْـ]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/ؤ/g, "و").replace(/ئ/g, "ي")
+  .replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[«»"،؛:()\[\].,!?؟\-–—/]/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+const stem = w => w.length > 4 ? w.replace(/^(وال|بال|فال|كال|لل|ال|و)/, "") : w.replace(/^(ال)/, "");
+const toks = q => norm(q).split(" ").filter(w => w.length > 1 || /\d/.test(w)).map(stem);
+
+/* ── أدوات ── */
+const AXN = {}; const PR = {}; const PG = {}; const VG = {};
+const axOf = pid => PR[pid].axis;
+const toast = m => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 1800); };
+const copy = async txt => { try { await navigator.clipboard.writeText(txt); toast("تم النسخ"); } catch { const a = document.createElement("textarea"); a.value = txt; document.body.append(a); a.select(); document.execCommand("copy"); a.remove(); toast("تم النسخ"); } };
+const wpName = w => w === 1 ? "برنامج العمل الأول (2026–2027)" : "برنامج العمل الثاني (2028–2029)";
+const wpShort = w => w === 1 ? "2026–2027" : "2028–2029";
+const pageLink = (p, label) => p ? `<a href="#/page/${p}">${esc(label || "ص " + p)}</a>` : "";
+const srcMain = p => `<div class="src">المصدر: الوثيقة الرئيسية ${pageLink(p, "ص " + p)}</div>`;
+const cd = (c, sep = "-") => `<bdi class="cp">${String(c).split(/[-.]/).map(x => `<b>${x}</b>`).join(`<i>${sep}</i>`)}</bdi>`;
+const fmt = n => Number(n).toLocaleString("ar-OM-u-nu-latn");
+function hl(text, q) {
+  const t = esc(text); const ws = toks(q).filter(w => w.length > 1); if (!ws.length) return t;
+  // تمييز تقريبي: نبحث عن كل كلمة بعد تطبيع مرن للحروف
+  const pat = ws.map(w => w.split("").map(c => ({"ا":"[اأإآٱ]","ي":"[يى]","ه":"[هة]","و":"[وؤ]"}[c] || c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).join("[\\u064B-\\u0652\\u0640]*")).join("|");
+  try { return t.replace(new RegExp(`(${pat})`, "g"), "<mark>$1</mark>"); } catch { return t; }
+}
+function snippet(text, q, n = 120) {
+  const nt = norm(text), ws = toks(q); let i = -1;
+  for (const w of ws) { i = nt.indexOf(w); if (i >= 0) break; }
+  if (i < 0) return text.slice(0, n) + (text.length > n ? "…" : "");
+  const s = Math.max(0, i - 40);
+  return (s ? "…" : "") + text.slice(s, s + n) + (s + n < text.length ? "…" : "");
+}
+
+/* ── بناء الفهرس ── */
+function buildIndex() {
+  const sw = t => " " + norm(t).split(" ").map(stem).join(" ") + " ";
+  const add = (type, label, title, body, href, boost = 0) => IDX.push({ type, label, title, body, href, boost, nt: sw(title), nb: sw(body), nn: norm(title) });
+  D.programs.forEach(p => add("p", "برنامج", `${p.name}`, [p.code, p.desc, p.elements.join(" "), p.leads.join(" "), p.support.join(" "), PR[p.p].name].join(" "), `#/program/${p.code}`, 3));
+  D.priorities.forEach(p => {
+    add("r", "أولوية", "أولوية " + p.name, p.intro + " " + p.narrative, `#/priority/${p.id}`, 5);
+    p.policies.forEach(x => add("s", "سياسة", x.t, x.d + " — أولوية " + p.short, `#/priority/${p.id}#pol`, 2));
+  });
+  D.vgoals.forEach(g => add("g", "هدف رؤية", g.text, "أولوية " + PR[g.p].name, `#/goal/${g.id}`, 2));
+  D.plan_goals.forEach(g => add("o", "هدف الخطة", g.name, g.lead + " " + g.areas.map(a => a.t + " " + a.d).join(" "), `#/plan-goal/${g.id}`, 4));
+  D.numbers.forEach((n, i) => add("n", "رقم", `${n.v} ${n.label}`, n.ctx + " " + n.topic, `#/numbers#n${i}`, 3));
+  D.tables.forEach(t => add("t", "جدول", t.title, t.rows.map(r => r[0] + " " + (r[1] || "")).join(" "), `#/numbers/${t.id}`, 2));
+  ENT.forEach(e => add("e", "جهة", e.name, `تقود ${e.lead.length} برنامجاً وتساند ${e.sup.length}`, `#/entity/${encodeURIComponent(e.name)}`, 3));
+  D.chapters.forEach(c => c.sections.forEach(s => add("d", "قسم", s.name, "الفصل " + c.name, `#/doc/${s.id}`, 1)));
+  D.pages.forEach((t, i) => { if (t.length > 120) add("x", "ص " + (i + 1), `صفحة ${i + 1}`, t, `#/page/${i + 1}`, -2); });
+}
+function search(q) {
+  const ws = toks(q); if (!ws.length) return [];
+  const nq = norm(q);
+  const code = q.trim().match(/^(\d{1,2})\s*[-–.\/ ]\s*(\d{1,2})$/);
+  const res = [];
+  for (const it of IDX) {
+    let sc = 0, all = true;
+    for (const w of ws) {
+      const bw = " " + w, ex = bw + " ";
+      const inT = it.nt.includes(bw), inB = !inT && it.nb.includes(bw);
+      if (!inT && !inB) { all = false; break; }
+      sc += inT ? (it.nt.includes(ex) ? 8 : 5) : (it.nb.includes(ex) ? 2 : 1);
+    }
+    if (!all) continue;
+    if (it.nn === nq) sc += 40; else if (it.nn.includes(nq)) sc += 10;
+    sc += it.boost;
+    res.push({ it, sc });
+  }
+  if (code) { const p = D.programs.find(x => x.code === `${+code[1]}-${+code[2]}`); if (p) res.unshift({ it: IDX.find(i => i.href === `#/program/${p.code}`), sc: 999 }); }
+  return res.sort((a, b) => b.sc - a.sc);
+}
+
+/* ── البحث الفوري ── */
+const GRP = { p: "البرامج", r: "الأولويات", s: "السياسات والتدابير", g: "أهداف الرؤية", o: "أهداف الخطة", n: "الأرقام", t: "الجداول", e: "الجهات", d: "أقسام الوثيقة", x: "نص الوثيقة" };
+function renderSR(q) {
+  const box = $("#sr"), inp = $("#q");
+  if (!q.trim()) { box.hidden = true; inp.setAttribute("aria-expanded", "false"); return; }
+  const r = search(q); const by = {};
+  r.forEach(({ it }) => { (by[it.type] ||= []).push(it); });
+  const order = [...new Set(r.map(x => x.it.type))].filter(t => t !== "x").concat(by.x ? ["x"] : []); let html = "", k = 0;
+  for (const t of order) {
+    if (!by[t]) continue;
+    const lim = t === "x" ? 4 : t === "p" ? 7 : 4;
+    html += `<div class="grp">${GRP[t]} · ${by[t].length}</div>`;
+    by[t].slice(0, lim).forEach(it => {
+      const sub = t === "x" ? snippet(it.body, q, 140) : t === "p" ? (D.programs.find(p => "#/program/" + p.code === it.href)?.leads.join("، ") + " — " + PR[D.programs.find(p => "#/program/" + p.code === it.href).p].short) : snippet(it.body, q, 110);
+      const lab = t === "p" ? it.href.split("/").pop() : it.label;
+      html += `<a href="${it.href}" role="option" id="o${k++}"><span class="k">${t === "p" ? cd(lab) : esc(lab)}</span><span><span class="t">${hl(it.title, q)}</span><span class="s">${hl(sub, q)}</span></span></a>`;
+    });
+    if (by[t].length > lim && t === "p") html += `<a href="#/programs?q=${encodeURIComponent(q)}"><span class="k">+${by[t].length - lim}</span><span class="t">عرض كل البرامج المطابقة</span></a>`;
+  }
+  box.innerHTML = html ? html + `<div class="hint">↑↓ للتنقل · Enter للفتح · Esc للإغلاق</div>` : `<div class="empty">لا نتائج لـ«${esc(q)}». جرّب كلمة أقصر أو اسم جهة أو رقم برنامج مثل 7-3.</div>`;
+  box.hidden = false; inp.setAttribute("aria-expanded", "true"); SR_SEL = -1;
+}
+let SR_SEL = -1;
+function srKey(e) {
+  const box = $("#sr"); const opts = $$("a", box);
+  if (e.key === "Escape") { box.hidden = true; e.target.blur(); return; }
+  if (box.hidden || !opts.length) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault(); SR_SEL = (SR_SEL + (e.key === "ArrowDown" ? 1 : -1) + opts.length) % opts.length;
+    opts.forEach((o, i) => o.setAttribute("aria-selected", i === SR_SEL)); opts[SR_SEL].scrollIntoView({ block: "nearest" });
+  } else if (e.key === "Enter") { e.preventDefault(); (opts[SR_SEL] || opts[0]).click(); }
+}
+
+/* ── مكونات ── */
+const progRow = p => `<a class="prow ax${axOf(p.p)}" href="#/program/${p.code}"><span class="code">${cd(p.code)}</span><span class="nm">${esc(p.name)}</span>
+  <span class="side"><span class="chip ${p.track === "اقتصادي" ? "eco" : "dev"}">${p.track}</span><span class="chip c-${p.cost}">${p.cost}</span></span>
+  <span class="sub"><span>${esc(PR[p.p].short)}</span>·<span>${esc(p.leads.join("، "))}</span>·<span>${wpShort(p.wp)}</span></span></a>`;
+const sec = (t, sub = "") => `<div class="sec"><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ""}</div>`;
+function progText(p) {
+  return [`البرنامج (${p.code}): ${p.name}`, `الأولوية: ${PR[p.p].name} — محور ${AXN[axOf(p.p)].name}`,
+    `المسار: ${p.track} · ${wpName(p.wp)} · مستوى التكلفة: ${p.cost} (${D.extra.costLevels[p.cost]})`,
+    `الجهة المسؤولة: ${p.leads.join("، ")}`, p.support.length ? `الجهات المساندة: ${p.support.join("، ")}` : "",
+    `الوصف: ${p.desc}`, "العناصر الأساسية:", ...p.elements.map(e => "• " + e),
+    `المصدر: مجلد البرامج الاستراتيجية لخطة التنمية الخمسية الحادية عشرة${p.fpage ? "، ص " + p.fpage : ""}`].filter(Boolean).join("\n");
+}
+
+/* ── الصفحات ── */
+const V = {};
+V.home = () => {
+  const n = id => D.programs.filter(p => p.p === id).length;
+  main.innerHTML = `
+  <section class="card hero">
+    <div><h1>الخطة الخمسية الحادية عشرة في دقيقة</h1>
+    <p>الخطة التنفيذية الثانية لرؤية عُمان 2040 (2026–2030م): ${D.programs.length} برنامجاً استراتيجياً موزعة على 12 أولوية وطنية في 4 محاور. ابحث بأي كلمة، أو ابدأ من الخريطة.</p></div>
+    <div class="stats">
+      <a class="stat" href="#/priorities"><b>4</b><span>محاور</span></a>
+      <a class="stat" href="#/priorities"><b>12</b><span>أولوية وطنية</span></a>
+      <a class="stat" href="#/goals"><b>75</b><span>هدفاً استراتيجياً للرؤية</span></a>
+      <a class="stat" href="#/programs"><b>${D.programs.length}</b><span>برنامجاً استراتيجياً</span></a>
+      <a class="stat" href="#/numbers/t13"><b>301.5<small style="font-size:14px"> ألف</small></b><span>فرصة عمل مباشرة للعمانيين</span></a>
+      <a class="stat" href="#/numbers/t7"><b>4%</b><span>متوسط النمو المتوقع</span></a>
+    </div>
+    <div class="ask"><span class="muted">أسئلة سريعة:</span>
+      ${["وزارة العمل", "الذكاء الاصطناعي", "الهيدروجين", "التنويع الاقتصادي", "فرص العمل", "الإطار المالي", "المحافظات", "السياحة"].map(q => `<button class="chip" data-q="${q}">${q}</button>`).join("")}
+    </div>
+  </section>
+  ${sec("خريطة الخطة", "كل أولوية بعدد برامجها؛ الشريط يوضح نسبة برامج العمل الأول (داكن) والثاني (فاتح)")}
+  <div class="map">${D.axes.map(a => `<div class="axcol ax${a.id}"><h3><span>محور ${esc(a.name)}</span><span>${a.programs}</span></h3>
+    ${D.priorities.filter(p => p.axis === a.id).map(p => { const t = n(p.id), w1 = D.programs.filter(x => x.p === p.id && x.wp === 1).length;
+      return `<a class="ptile" href="#/priority/${p.id}"><div class="nm">${esc(p.name)}</div><div class="bar2"><i style="width:${w1 / t * 100}%"></i><i style="width:${(t - w1) / t * 100}%"></i></div><div class="meta"><span>${t} برنامجاً</span><span>${p.goals.length} أهداف · ${p.policies.length} سياسات</span></div></a>`; }).join("")}
+  </div>`).join("")}</div>
+  ${sec("الأهداف الاستراتيجية الستة للخطة", "عدد البرامج التي تحقق كل هدف (قد يخدم البرنامج أكثر من هدف)")}
+  <div class="grid g3">${D.plan_goals.map(g => `<a class="card pg" href="#/plan-goal/${g.id}"><span class="n">${g.programs}</span> <span class="muted">برنامجاً</span><h3>${esc(g.name)}</h3><ul>${g.areas.slice(0, 3).map(a => `<li>${esc(a.t)}</li>`).join("")}${g.areas.length > 3 ? `<li>و${g.areas.length - 3} مجالات أخرى</li>` : ""}</ul></a>`).join("")}</div>
+  ${sec("كيف صُممت الخطة", "")}
+  <div class="grid g3">
+    ${D.extra.tracks.map(t => `<div class="card mini"><div class="it"><b>${esc(t.t)}</b><p>${esc(t.d)}</p><div class="src">${pageLink(t.page)}</div></div></div>`).join("")}
+  </div>
+  <div class="grid g2" style="margin-top:12px">
+    <div class="card pad"><h3 style="font-size:15px">القطاعات ذات الأولوية</h3><p style="margin:6px 0 4px"><b>رئيسية:</b> ${D.extra.sectors.main.join(" · ")}</p><p style="margin:0"><b>داعمة:</b> ${D.extra.sectors.support.join(" · ")}</p><div class="src">${pageLink(68, "ص 68–70")} · <a href="#/numbers/t5">معدلات النمو المتوقعة</a></div></div>
+    <div class="card pad"><h3 style="font-size:15px">أبرز المخاطر المحتملة</h3><p style="margin:6px 0 0">${D.extra.risks.join(" · ")}</p><div class="src">${pageLink(77)}</div></div>
+    <div class="card pad"><h3 style="font-size:15px">مبادئ الخطة</h3><p style="margin:6px 0 0">${D.extra.principles.map(p => `<b>${esc(p.t)}</b>`).join(" · ")}</p><div class="src">${pageLink(29)}</div></div>
+    <div class="card pad"><h3 style="font-size:15px">أهمية الخطة</h3><ul style="margin:6px 0 0;padding-inline-start:18px">${D.extra.importance.map(i => `<li>${esc(i.t)}</li>`).join("")}</ul><div class="src">${pageLink(16, "ص 16–17")}</div></div>
+  </div>`;
+  $$("[data-q]").forEach(b => b.onclick = () => { const q = $("#q"); q.value = b.dataset.q; q.focus(); renderSR(q.value); });
+};
+
+V.priorities = () => {
+  main.innerHTML = sec("الأولويات الوطنية الاثنتا عشرة", "اختر أولوية لرؤية أهدافها وسياساتها وبرامجها") +
+    D.axes.map(a => `<h3 class="ax${a.id}" style="color:var(--axc);margin:18px 0 8px;font-size:15px">محور ${esc(a.name)} · ${a.programs} برنامجاً</h3>
+    <div class="grid g2">${D.priorities.filter(p => p.axis === a.id).map(p => `<a class="card pad ax${a.id}" style="text-decoration:none;border-top:4px solid var(--axc)" href="#/priority/${p.id}">
+      <div class="muted" style="font-size:12px">الأولوية ${p.id}</div><h3 style="font-size:16px">${esc(p.name)}</h3>
+      <p class="muted" style="font-size:13px;margin:6px 0">${esc(p.intro.slice(0, 160))}…</p>
+      <div class="ents"><span class="chip">${p.programs.length} برنامجاً</span><span class="chip">${p.goals.length} أهداف</span><span class="chip">${p.policies.length} سياسات</span></div></a>`).join("")}</div>`).join("");
+};
+
+V.priority = id => {
+  const p = PR[id]; if (!p) return V.notfound();
+  const ax = p.axis, progs = D.programs.filter(x => x.p === p.id);
+  const c = k => progs.filter(x => k(x)).length;
+  main.innerHTML = `<div class="crumbs"><a href="#/priorities">الأولويات</a> › محور ${esc(AXN[ax].name)}</div>
+  <section class="card phead ax${ax}"><div class="ax">الأولوية ${p.id} · محور ${esc(AXN[ax].name)}</div><h1>${esc(p.name)}</h1>
+    <p style="margin:0">${esc(p.intro)}</p>
+    <details style="margin-top:8px"><summary class="muted">▾ المزيد عن توجه الأولوية</summary><p style="margin:6px 0 0">${esc(p.narrative)}</p></details>
+    <div class="kpis"><div><b>${progs.length}</b><span>برنامجاً</span></div><div><b>${c(x => x.wp === 1)}</b><span>في 2026–2027</span></div><div><b>${c(x => x.wp === 2)}</b><span>في 2028–2029</span></div>
+    <div><b>${c(x => x.track === "اقتصادي")}</b><span>مسار اقتصادي</span></div><div><b>${c(x => x.cost === "مرتفع")}</b><span>تكلفة مرتفعة</span></div></div>
+    <div class="actions"><button class="btn" id="cp">نسخ ملخص الأولوية</button><a class="btn" href="#/programs?p=${p.id}">البرامج في المستكشف</a><a class="btn" href="#/page/${p.page}">الصفحة في الوثيقة</a></div>
+  </section>
+  ${sec("أهداف الرؤية لهذه الأولوية", "عدد البرامج المرتبطة بكل هدف")}
+  <div class="card list ax${ax}">${p.goals.map(g => { const v = VG[g]; return `<a class="goal" href="#/goal/${g}"><span class="gn">${cd(g, ".")}</span><span class="gt">${esc(v.text)}</span><span class="gc">${v.programs.length} برامج</span></a>`; }).join("")}</div>
+  <div id="pol">${sec("السياسات والتدابير", "كما وردت في الوثيقة الرئيسية")}</div>
+  <div class="grid g2 ax${ax}">${p.policies.map(x => `<div class="card pol"><h4>${esc(x.t)}</h4><p>${esc(x.d)}</p></div>`).join("")}</div>
+  ${srcMain(p.page + 1)}
+  ${sec("البرامج الاستراتيجية", `${progs.length} برنامجاً — مرتبة حسب الرمز`)}
+  <div class="card list">${progs.map(progRow).join("")}</div>`;
+  $("#cp").onclick = () => copy([`أولوية ${p.name} (محور ${AXN[ax].name})`, p.intro, "", "السياسات والتدابير:", ...p.policies.map(x => `• ${x.t}: ${x.d}`), "", `البرامج (${progs.length}):`, ...progs.map(x => `(${x.code}) ${x.name} — ${x.leads.join("، ")}`), "", `المصدر: الوثيقة الرئيسية لخطة التنمية الخمسية الحادية عشرة ص ${p.page}–${p.page + 1}، ومجلد البرامج الاستراتيجية`].join("\n"));
+  if (location.hash.endsWith("#pol")) $("#pol").scrollIntoView();
+};
+
+V.goal = gid => {
+  const g = VG[gid]; if (!g) return V.notfound(); const p = PR[g.p];
+  main.innerHTML = `<div class="crumbs"><a href="#/priority/${p.id}">أولوية ${esc(p.short)}</a> › هدف ${gid}</div>
+  <section class="card phead ax${p.axis}"><div class="ax">هدف استراتيجي لرؤية عُمان 2040 · أولوية ${esc(p.name)}</div><h1>${esc(g.text)}</h1>
+  <div class="kpis"><div><b>${g.programs.length}</b><span>برنامجاً يخدم الهدف</span></div></div></section>
+  ${sec("البرامج المرتبطة")}<div class="card list">${g.programs.map(c => progRow(PG[c])).join("")}</div>
+  <div class="src" style="margin-top:8px">الربط من «الأهداف المرتبطة بالبرنامج» في مجلد البرامج الاستراتيجية.</div>`;
+};
+V.goals = () => {
+  main.innerHTML = sec("أهداف رؤية عُمان 2040 (75 هدفاً)", "مرتبطة ببرامج الخطة") + D.priorities.map(p => `<h3 class="ax${p.axis}" style="color:var(--axc);margin:16px 0 6px;font-size:14.5px"><a href="#/priority/${p.id}" style="text-decoration:none">أولوية ${esc(p.name)}</a></h3>
+  <div class="card list ax${p.axis}">${p.goals.map(g => `<a class="goal" href="#/goal/${g}"><span class="gn">${cd(g, ".")}</span><span class="gt">${esc(VG[g].text)}</span><span class="gc">${VG[g].programs.length} برامج</span></a>`).join("")}</div>`).join("");
+};
+
+V.planGoal = id => {
+  const g = D.plan_goals.find(x => x.id === +id); if (!g) return V.notfound();
+  main.innerHTML = `<div class="crumbs"><a href="#/">الرئيسية</a> › الأهداف الاستراتيجية للخطة</div>
+  <section class="card phead" style="--axc:var(--sand)"><div class="ax">الهدف الاستراتيجي ${["","الأول","الثاني","الثالث","الرابع","الخامس","السادس"][g.id]} للخطة</div><h1>${esc(g.name)}</h1><p style="margin:0">${esc(g.lead)}</p>
+  <div class="kpis"><div><b>${g.programs}</b><span>برنامجاً يحقق الهدف</span></div><div><b>${g.areas.length}</b><span>مجالات رئيسية</span></div></div></section>
+  ${sec("المجالات الرئيسية")}<div class="grid g2">${g.areas.map(a => `<div class="card pol"><h4>${esc(a.t)}</h4><p>${esc(a.d)}</p></div>`).join("")}</div>
+  ${srcMain(g.page)}
+  <p class="muted" style="font-size:13px">لم تحدد الوثيقة أسماء البرامج المرتبطة بكل هدف من أهداف الخطة الستة، بل عددها فقط. للوصول إلى البرامج استخدم البحث أو <a href="#/programs">مستكشف البرامج</a>.</p>
+  <div class="pnav">${g.id > 1 ? `<a class="btn" href="#/plan-goal/${g.id - 1}">→ السابق</a>` : "<span></span>"}${g.id < 6 ? `<a class="btn" href="#/plan-goal/${g.id + 1}">التالي ←</a>` : ""}</div>`;
+};
+
+/* مستكشف البرامج */
+const F = { q: "", p: "", ax: "", wp: "", tr: "", cost: "", lead: "", sort: "code" };
+V.programs = params => {
+  Object.assign(F, { q: "", p: "", ax: "", wp: "", tr: "", cost: "", lead: "" }, params);
+  const leads = [...new Set(D.programs.flatMap(p => p.leads))].sort((a, b) => a.localeCompare(b, "ar"));
+  const seg = (k, opts) => `<span class="seg" role="group">${opts.map(([v, l]) => `<button type="button" data-k="${k}" data-v="${v}" aria-pressed="${F[k] === v}">${l}</button>`).join("")}</span>`;
+  main.innerHTML = sec("مستكشف البرامج الاستراتيجية", "صفِّ حسب الأولوية والمرحلة والمسار والتكلفة والجهة") +
+  `<div class="card filters">
+    <input id="fq" type="search" placeholder="كلمة في اسم البرنامج أو وصفه أو عناصره…" value="${esc(F.q)}">
+    <select id="fp" aria-label="الأولوية"><option value="">كل الأولويات</option>${D.axes.map(a => `<optgroup label="محور ${esc(a.name)}">${D.priorities.filter(p => p.axis === a.id).map(p => `<option value="${p.id}" ${String(F.p) === String(p.id) ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</optgroup>`).join("")}</select>
+    <select id="fl" aria-label="الجهة المسؤولة"><option value="">كل الجهات المسؤولة</option>${leads.map(l => `<option ${F.lead === l ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
+    ${seg("wp", [["", "كل المراحل"], ["1", "2026–2027"], ["2", "2028–2029"]])}
+    ${seg("tr", [["", "كل المسارات"], ["اقتصادي", "اقتصادي"], ["تنموي", "تنموي"]])}
+    ${seg("cost", [["", "كل التكاليف"], ["منخفض", "منخفض"], ["متوسط", "متوسط"], ["مرتفع", "مرتفع"]])}
+    <button class="btn" id="fx" type="button">مسح</button><button class="btn" id="fc" type="button">نسخ القائمة</button>
+    <span class="count" id="fn"></span>
+  </div><div class="card list" id="pl"></div>
+  <p class="src">مستوى التكلفة: منخفض (أقل من 5 ملايين ر.ع)، متوسط (5–20 مليون)، مرتفع (أكثر من 20 مليون). المصدر: مجلد البرامج الاستراتيجية.</p>`;
+  const run = () => {
+    const ws = toks(F.q);
+    const L = D.programs.filter(p => (!F.p || p.p === +F.p) && (!F.wp || p.wp === +F.wp) && (!F.tr || p.track === F.tr) && (!F.cost || p.cost === F.cost) && (!F.lead || p.leads.includes(F.lead))
+      && (!ws.length || ws.every(w => (p._n ||= norm([p.code, p.name, p.desc, p.elements.join(" "), p.leads.join(" "), p.support.join(" ")].join(" "))).includes(w))));
+    $("#fn").textContent = `${L.length} من ${D.programs.length}`;
+    $("#pl").innerHTML = L.length ? L.map(progRow).join("") : `<div class="pad muted">لا توجد برامج بهذه المعايير.</div>`;
+    run.L = L;
+  };
+  $("#fq").oninput = e => { F.q = e.target.value; run(); };
+  $("#fp").onchange = e => { F.p = e.target.value; run(); };
+  $("#fl").onchange = e => { F.lead = e.target.value; run(); };
+  $$(".seg button").forEach(b => b.onclick = () => { F[b.dataset.k] = b.dataset.v; $$(`.seg button[data-k="${b.dataset.k}"]`).forEach(x => x.setAttribute("aria-pressed", x === b)); run(); });
+  $("#fx").onclick = () => V.programs({});
+  $("#fc").onclick = () => copy(run.L.map(p => `(${p.code}) ${p.name} — ${p.leads.join("، ")} — ${p.track} · ${wpShort(p.wp)} · تكلفة ${p.cost}`).join("\n"));
+  run();
+};
+
+V.program = code => {
+  const p = PG[code]; if (!p) return V.notfound();
+  const pr = PR[p.p], ax = pr.axis, sib = D.programs.filter(x => x.p === p.p), i = sib.indexOf(p);
+  main.innerHTML = `<div class="crumbs"><a href="#/programs">البرامج</a> › <a href="#/priority/${pr.id}">أولوية ${esc(pr.short)}</a></div>
+  <article class="card pd ax${ax}">
+    <span class="code">${cd(p.code)}</span> <span class="chip ${p.track === "اقتصادي" ? "eco" : "dev"}">${p.track}</span> <span class="chip c-${p.cost}">تكلفة ${p.cost}</span>
+    <h1>${esc(p.name)}</h1>
+    <div class="facts">
+      <div><span>الأولوية</span><b><a href="#/priority/${pr.id}" style="text-decoration:none">${esc(pr.name)}</a></b></div>
+      <div><span>المرحلة (بدء التنفيذ)</span><b>${wpName(p.wp)}</b></div>
+      <div><span>مستوى التكلفة</span><b>${p.cost} · ${D.extra.costLevels[p.cost]}</b></div>
+      <div><span>الجهة المسؤولة عن التنفيذ</span><b>${p.leads.map(l => `<a href="#/entity/${encodeURIComponent(l)}" style="text-decoration:none">${esc(l)}</a>`).join("، ")}</b></div>
+    </div>
+    <h3>وصف البرنامج</h3><p style="margin:0">${esc(p.desc)}</p>
+    <h3>العناصر الأساسية (${p.elements.length})</h3><ul>${p.elements.map(e => `<li>${esc(e)}</li>`).join("")}</ul>
+    <h3>أهداف الرؤية المرتبطة</h3><div class="list">${p.goals.map(g => `<a class="goal" href="#/goal/${g}"><span class="gn">${cd(g, ".")}</span><span class="gt">${esc(VG[g].text)}</span></a>`).join("")}</div>
+    ${p.support.length ? `<h3>الجهات المساندة (${p.support.length})</h3><div class="ents">${p.support.map(s => `<a class="chip" href="#/entity/${encodeURIComponent(s)}">${esc(s)}</a>`).join("")}</div>` : ""}
+    <div class="actions"><button class="btn pri" id="cp">نسخ بطاقة البرنامج</button><button class="btn" id="pr">طباعة / PDF</button></div>
+    <p class="src" style="margin-top:14px">المصدر: مجلد البرامج الاستراتيجية لخطة التنمية الخمسية الحادية عشرة (المعتمد 30 مارس 2026)${p.fpage ? `، ص ${p.fpage}` : ""}.</p>
+  </article>
+  <div class="pnav">${i > 0 ? `<a class="btn" href="#/program/${sib[i - 1].code}">→ ${sib[i - 1].code}</a>` : "<span></span>"}${i < sib.length - 1 ? `<a class="btn" href="#/program/${sib[i + 1].code}">${sib[i + 1].code} ←</a>` : ""}</div>`;
+  $("#cp").onclick = () => copy(progText(p));
+  $("#pr").onclick = () => print();
+};
+
+/* الجهات */
+V.entities = () => {
+  main.innerHTML = sec("الجهات في الخطة", `${ENT.length} جهة بين مسؤولة عن التنفيذ ومساندة`) +
+  `<div class="card filters"><input id="eq" type="search" placeholder="ابحث عن جهة…"><span class="seg" role="group"><button type="button" data-v="lead" aria-pressed="true">الأكثر قيادة</button><button type="button" data-v="all" aria-pressed="false">إجمالي المشاركة</button><button type="button" data-v="az" aria-pressed="false">أبجدياً</button></span><span class="count" id="en"></span></div>
+  <div class="card list" id="el"></div><p class="src">العدّ من حقلي «الجهة المسؤولة عن التنفيذ» و«الجهات المساندة» في مجلد البرامج.</p>`;
+  let mode = "lead";
+  const run = () => {
+    const ws = toks($("#eq").value);
+    const L = ENT.filter(e => !ws.length || ws.every(w => norm(e.name).includes(w))).sort((a, b) => mode === "az" ? a.name.localeCompare(b.name, "ar") : mode === "lead" ? (b.lead.length - a.lead.length || b.sup.length - a.sup.length) : (b.lead.length + b.sup.length - a.lead.length - a.sup.length));
+    $("#en").textContent = L.length + " جهة";
+    $("#el").innerHTML = L.map(e => `<a class="erow" href="#/entity/${encodeURIComponent(e.name)}"><span class="nm">${esc(e.name)}</span><span class="c">${e.lead.length ? `<span class="cnt">تقود ${e.lead.length}</span>` : ""}${e.sup.length ? `<span class="cnt s">تساند ${e.sup.length}</span>` : ""}</span></a>`).join("");
+  };
+  $("#eq").oninput = run;
+  $$(".seg button").forEach(b => b.onclick = () => { mode = b.dataset.v; $$(".seg button").forEach(x => x.setAttribute("aria-pressed", x === b)); run(); });
+  run();
+};
+V.entity = name => {
+  const e = ENT.find(x => x.name === name); if (!e) return V.notfound();
+  const byP = L => { const g = {}; L.forEach(p => (g[p.p] ||= []).push(p)); return Object.keys(g).sort((a, b) => a - b).map(k => `<div class="grp muted" style="padding:8px 14px 0;font-size:12px">أولوية ${esc(PR[k].name)}</div>${g[k].map(progRow).join("")}`).join(""); };
+  main.innerHTML = `<div class="crumbs"><a href="#/entities">الجهات</a></div>
+  <section class="card phead" style="--axc:var(--accent)"><div class="ax">جهة</div><h1>${esc(e.name)}</h1>
+  <div class="kpis"><div><b>${e.lead.length}</b><span>برنامجاً تقوده</span></div><div><b>${e.sup.length}</b><span>برنامجاً تسانده</span></div><div><b>${new Set([...e.lead, ...e.sup].map(p => p.p)).size}</b><span>أولوية</span></div></div>
+  <div class="actions"><button class="btn" id="cp">نسخ قائمة برامج الجهة</button></div></section>
+  ${e.lead.length ? sec("البرامج التي تقودها") + `<div class="card list">${byP(e.lead)}</div>` : ""}
+  ${e.sup.length ? sec("البرامج التي تساندها") + `<div class="card list">${byP(e.sup)}</div>` : ""}`;
+  $("#cp").onclick = () => copy([`${e.name} في خطة التنمية الخمسية الحادية عشرة`, `تقود ${e.lead.length} برنامجاً:`, ...e.lead.map(p => `(${p.code}) ${p.name}`), "", `تساند ${e.sup.length} برنامجاً:`, ...e.sup.map(p => `(${p.code}) ${p.name} — بقيادة ${p.leads.join("، ")}`), "", "المصدر: مجلد البرامج الاستراتيجية"].join("\n"));
+};
+
+/* الأرقام والجداول */
+const BARS = { t13: [0, 6], t8: [0, 1], t14: [0, 2], t2: [0, 1] };
+V.numbers = tid => {
+  const topics = [...new Set(D.numbers.map(n => n.topic))];
+  main.innerHTML = sec("أرقام الخطة", "أهم الأرقام مع صفحة المصدر لكل رقم") +
+  topics.map(t => `<h3 style="font-size:14.5px;margin:16px 0 8px;color:var(--accent)">${esc(t)}</h3><div class="nums">${D.numbers.map((n, i) => n.topic !== t ? "" : `<div class="card num" id="n${i}"><b>${esc(n.v)}</b><div class="l">${esc(n.label)}</div>${n.ctx ? `<div class="c">${esc(n.ctx)}</div>` : ""}${n.page ? `<a class="pgl" href="#/page/${n.page}">ص ${n.page}</a>` : `<span class="pgl">مجلد البرامج</span>`}</div>`).join("")}</div>`).join("") +
+  `<div id="tables">${sec("الجداول", "منقولة من الوثيقة ومطابقة لأرقامها")}</div>
+  <div class="tsel">${D.tables.map(t => `<button type="button" data-t="${t.id}" aria-pressed="false">${esc(t.title.split("(")[0].split("—")[0].trim())}</button>`).join("")}</div>
+  <div class="card pad" id="tv"></div>`;
+  const show = id => {
+    const t = D.tables.find(x => x.id === id) || D.tables[0];
+    $$(".tsel button").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === t.id));
+    const isNum = c => /^[-(]?[\d.,]+%?\)?\*?$/.test(c.trim());
+    let bars = "";
+    if (BARS[t.id]) { const [li, vi] = BARS[t.id]; const rows = t.rows.filter(r => !/المجموع|الإجمالي/.test(r[0]));
+      const max = Math.max(...rows.map(r => parseFloat(String(r[vi]).replace(/[,%]/g, "")) || 0));
+      bars = `<div class="bars">${rows.map(r => { const v = parseFloat(String(r[vi]).replace(/[,%]/g, "")) || 0; return `<div class="brow"><span>${esc(r[li])}</span><span><span class="b" style="display:block;width:${v / max * 100}%"></span></span><span class="v">${esc(r[vi])}</span></div>`; }).join("")}</div>`; }
+    $("#tv").innerHTML = `<h3 style="font-size:16px;margin-bottom:8px">${esc(t.title)}</h3>${bars}<div class="tw"><table><thead><tr>${t.cols.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${t.rows.map(r => `<tr class="${/المجموع|الإجمالي|^جملة|إجمالي/.test(r[0]) ? "tot" : ""}">${r.map(c => `<td class="${isNum(c) ? "n" : ""}">${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+      <p class="src">${esc(t.note)} — ${pageLink(t.page, "الوثيقة الرئيسية ص " + t.page)}</p>
+      <div class="actions"><button class="btn" id="tc">نسخ الجدول (يُلصق في Excel)</button></div>`;
+    $("#tc").onclick = () => copy([t.title, t.cols.join("\t"), ...t.rows.map(r => r.join("\t")), "المصدر: الوثيقة الرئيسية لخطة التنمية الخمسية الحادية عشرة ص " + t.page].join("\n"));
+  };
+  $$(".tsel button").forEach(b => b.onclick = () => { show(b.dataset.t); history.replaceState(null, "", "#/numbers/" + b.dataset.t); });
+  show(tid || "t7");
+  if (tid) $("#tables").scrollIntoView();
+  const m = location.hash.match(/#n(\d+)$/); if (m) { const el = $("#n" + m[1]); el?.scrollIntoView({ block: "center" }); el && (el.style.outline = "2px solid var(--sand)"); }
+};
+
+/* الوثيقة */
+const SECS = () => D.chapters.flatMap(c => c.sections.map(s => ({ ...s, ch: c })));
+function secForPage(p) { return SECS().filter(s => s.page <= p).sort((a, b) => b.page - a.page)[0] || SECS()[0]; }
+V.doc = (sid, page) => {
+  const all = SECS();
+  const s = page ? secForPage(page) : (all.find(x => x.id === sid) || all[0]);
+  const i = all.indexOf(all.find(x => x.id === s.id));
+  const pages = []; for (let p = s.page; p <= s.end; p++) pages.push(p);
+  const mode = localStorage.getItem("p11-view") || "img";
+  main.innerHTML = `<div class="doc">
+  <nav class="card toc" aria-label="فهرس الوثيقة">${D.chapters.map(c => `<details ${c.id === s.ch.id ? "open" : ""}><summary>الفصل ${c.id}: ${esc(c.name)}</summary>${c.sections.map(x => `<a href="#/doc/${x.id}" ${x.id === s.id ? 'aria-current="true"' : ""}>${esc(x.name)} <span class="muted">· ${x.page}</span></a>`).join("")}</details>`).join("")}
+    <form id="jump" style="display:flex;gap:6px;padding:10px"><input type="number" min="1" max="124" placeholder="انتقل لصفحة" style="flex:1;height:34px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 8px" aria-label="رقم الصفحة"><button class="btn" type="submit">اذهب</button></form></nav>
+  <section class="card reader"><div class="crumbs">الفصل ${s.ch.id}: ${esc(s.ch.name)}</div><h1>${esc(s.name)}</h1>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="muted" style="font-size:13px">الصفحات ${s.page}${s.end > s.page ? "–" + s.end : ""}</span>
+    <span class="seg view-toggle" role="group"><button type="button" data-m="img" aria-pressed="${mode === "img"}">الصفحة الأصلية</button><button type="button" data-m="txt" aria-pressed="${mode === "txt"}">النص</button></span></div>
+    <div id="pgs">${pages.map(p => `<div class="pagebox" id="pg${p}"><div class="ph"><span>صفحة ${p}</span><button class="btn" data-copy="${p}" type="button" style="height:28px">نسخ نص الصفحة</button></div>
+      ${mode === "img" ? `<img loading="lazy" decoding="async" src="pages/${p}.webp" alt="صفحة ${p} من الوثيقة الرئيسية">` : `<div class="ptext">${esc(D.pages[p - 1])}</div>`}</div>`).join("")}</div>
+    <p class="src">النص مستخرج آلياً للبحث وقد تختلف مواضع الأرقام فيه؛ الصورة هي المرجع.</p>
+    <div class="pnav">${i > 0 ? `<a class="btn" href="#/doc/${all[i - 1].id}">→ ${esc(all[i - 1].name)}</a>` : "<span></span>"}${i < all.length - 1 ? `<a class="btn" href="#/doc/${all[i + 1].id}">${esc(all[i + 1].name)} ←</a>` : ""}</div>
+  </section></div>`;
+  $$(".view-toggle button").forEach(b => b.onclick = () => { localStorage.setItem("p11-view", b.dataset.m); V.doc(s.id, page); });
+  $$("[data-copy]").forEach(b => b.onclick = () => copy(D.pages[b.dataset.copy - 1] + `\n— الوثيقة الرئيسية لخطة التنمية الخمسية الحادية عشرة، ص ${b.dataset.copy}`));
+  $("#jump").onsubmit = e => { e.preventDefault(); const v = +$("input", e.target).value; if (v >= 1 && v <= 124) location.hash = "#/page/" + v; };
+  if (page) setTimeout(() => $("#pg" + page)?.scrollIntoView({ block: "start" }), 30);
+};
+V.notfound = () => { main.innerHTML = `<div class="card pad">لم يُعثر على الصفحة المطلوبة. <a href="#/">العودة للرئيسية</a></div>`; };
+
+/* ── التوجيه ── */
+function route() {
+  const h = decodeURIComponent(location.hash.replace(/^#/, "")) || "/";
+  const [path, qs] = h.split("?"); const parts = path.split("/").filter(Boolean);
+  const params = Object.fromEntries(new URLSearchParams(qs || ""));
+  const tab = { "": "home", priorities: "priorities", priority: "priorities", goal: "priorities", goals: "priorities", "plan-goal": "home", programs: "programs", program: "programs", entities: "entities", entity: "entities", numbers: "numbers", doc: "doc", page: "doc" }[parts[0] || ""] || "home";
+  $$(".tabs a").forEach(a => a.toggleAttribute("aria-current", a.dataset.tab === tab) && a.setAttribute("aria-current", "page"));
+  $("#sr").hidden = true;
+  const keepScroll = /#n\d+$|#pol$/.test(location.hash);
+  switch (parts[0]) {
+    case undefined: V.home(); break;
+    case "priorities": V.priorities(); break;
+    case "priority": V.priority(+parts[1].split("#")[0]); break;
+    case "goal": V.goal(parts[1]); break;
+    case "goals": V.goals(); break;
+    case "plan-goal": V.planGoal(parts[1]); break;
+    case "programs": V.programs(params); break;
+    case "program": V.program(parts[1]); break;
+    case "entities": V.entities(); break;
+    case "entity": V.entity(parts.slice(1).join("/")); break;
+    case "numbers": V.numbers(parts[1] && parts[1].split("#")[0]); break;
+    case "doc": V.doc(parts[1]); break;
+    case "page": V.doc(null, Math.min(124, Math.max(1, +parts[1] || 1))); break;
+    default: V.notfound();
+  }
+  if (!keepScroll && parts[0] !== "page" && !(parts[0] === "numbers" && parts[1])) window.scrollTo(0, 0);
+  document.title = (($("main h1") || {}).textContent || "الخطة الخمسية الحادية عشرة") + " — دليل الخطة 11";
+}
+
+/* ── التشغيل ── */
+function theme() {
+  const t = localStorage.getItem("p11-theme"); if (t) document.documentElement.dataset.theme = t;
+  $("#theme").onclick = () => { const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); const n = cur === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = n; localStorage.setItem("p11-theme", n); };
+}
+async function init() {
+  theme();
+  const r = await fetch("data/plan.json", { cache: "no-cache" }); D = await r.json();
+  D.axes.forEach(a => AXN[a.id] = a); D.priorities.forEach(p => PR[p.id] = p); D.programs.forEach(p => PG[p.code] = p); D.vgoals.forEach(g => VG[g.id] = g);
+  const em = {};
+  D.programs.forEach(p => { p.leads.forEach(l => (em[l] ||= { name: l, lead: [], sup: [] }).lead.push(p)); p.support.forEach(s => (em[s] ||= { name: s, lead: [], sup: [] }).sup.push(p)); });
+  ENT = Object.values(em);
+  buildIndex();
+  const q = $("#q"); let tmr;
+  q.addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(() => renderSR(q.value), 60); });
+  q.addEventListener("keydown", srKey);
+  q.addEventListener("focus", () => q.value && renderSR(q.value));
+  document.addEventListener("click", e => { if (!e.target.closest(".search")) $("#sr").hidden = true; else if (e.target.closest("#sr a")) { $("#sr").hidden = true; } });
+  document.addEventListener("keydown", e => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); q.focus(); q.select(); } });
+  window.addEventListener("hashchange", route);
+  route();
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+init().catch(err => { main.innerHTML = `<div class="card pad">تعذّر تحميل بيانات الخطة. أعد المحاولة. <small class="muted">${esc(err.message)}</small></div>`; });
+})();
