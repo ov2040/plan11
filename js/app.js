@@ -360,6 +360,85 @@ V.doc = (sid, page) => {
   $("#jump").onsubmit = e => { e.preventDefault(); const v = +$("input", e.target).value; if (v >= 1 && v <= 124) location.hash = "#/page/" + v; };
   if (page) setTimeout(() => $("#pg" + page)?.scrollIntoView({ block: "start" }), 30);
 };
+
+/* ── التوافق مع الرؤية ── */
+let AL = null, IND = null;
+async function loadAlign() {
+  if (!AL) AL = await (await fetch("data/alignment.json", { cache: "no-cache" })).json();
+  if (!IND) {
+    try {
+      const d = await (await fetch(AL.indicatorsUrl + "data/dataset.json", { cache: "no-cache" })).json();
+      const last = {}; d.readings.forEach(r => { if (r[2] != null && (!last[r[0]] || r[1] > last[r[0]][0])) last[r[0]] = [r[1], r[2]]; });
+      IND = { live: true, date: d.meta.built, map: Object.fromEntries(d.indicators.filter(i => i.set === "محدث" && i.active === "نعم").map(i => [i.code, { name: i.name, priority: i.priority, unit: i.unit, dir: i.dir, t30: i.t30, base: i.base, last: last[i.code], owner: i.owner }])) };
+    } catch { IND = { live: false, date: AL.snapshot.date, map: AL.snapshot.indicators }; }
+  }
+}
+const indLink = c => `${AL.indicatorsUrl}#focus-i-${c}`;
+const prOf = name => D.priorities.find(p => p.name === (AL.priorityAlias[name] || name));
+function verdict(c, i) {
+  if (c.kind === "text") return ["ok", "متسق"];
+  if (i.t30 == null) return ["na", "لا مستهدف معتمد"];
+  const v = c.basis === "avg" ? c.planavg : c.plan2030, t = +i.t30;
+  const lower = /الانخفاض/.test(i.dir || "") || c.code === "U-30" || c.code === "U-29";
+  const ok = lower ? v <= t : v >= t * 0.995, near = lower ? v <= t * 1.05 : v >= t * 0.95;
+  if (c.flag) return ["chk", ok ? "يبدو متسقاً، ويحتاج تأكيد التعريف" : "يحتاج تأكيد التعريف"];
+  return ok ? ["ok", "متسق"] : near ? ["near", "قريب"] : ["gap", "فجوة"];
+}
+const fx = (v, u) => v == null ? "—" : (Math.round(v * 10) / 10).toLocaleString("en") + (u === "%" ? "%" : "");
+V.align = async lens => {
+  main.innerHTML = `<div class="loading">جارٍ قراءة بيانات المؤشرات…</div>`;
+  await loadAlign();
+  lens = lens || "coverage";
+  const tabs = [["coverage", "تغطية أهداف الرؤية"], ["targets", "ميزان المستهدفات"], ["measure", "فجوات القياس"]];
+  const head = `<section class="hero" style="grid-template-columns:1fr;padding-bottom:0"><div>
+    <h1 style="font-size:clamp(26px,3.6vw,40px)">هل تحقق الخطة متطلبات الرؤية؟</h1>
+    <p class="lede">ثلاث قراءات تربط الخطة الخمسية الحادية عشرة بأهداف رؤية عُمان 2040 ومؤشراتها. الأرقام من الوثيقتين ومن بيانات <a href="${AL.indicatorsUrl}" style="color:var(--gold)">تطبيق المؤشرات</a>${IND.live ? " مباشرة" : ` (لقطة محفوظة بتاريخ ${esc(IND.date || "")})`}. القراءات وصفية للنقاش؛ التقييم الرسمي لفريق الرؤية.</p></div></section>
+    <div class="tsel" style="margin-top:18px" role="tablist">${tabs.map(([k, l]) => `<a class="chip" role="tab" href="#/align/${k}" aria-selected="${k === lens}" style="${k === lens ? "background:var(--hl);color:var(--panel)" : ""};font-size:14px;padding:4px 14px">${l}</a>`).join("")}</div>`;
+  let body = "";
+  if (lens === "coverage") {
+    const n = g => VG[g].programs.length, w1 = g => VG[g].programs.some(c => PG[c].wp === 1);
+    const thin = D.vgoals.filter(g => g.programs.length <= 2), late = D.vgoals.filter(g => !w1(g.id));
+    body = `${sec("تغطية أهداف الرؤية الـ75 ببرامج الخطة", "كل مربع هدف؛ الرقم عدد البرامج التي تخدمه")}
+    <div class="legend" style="margin:0 0 12px"><span><i class="cv cv1"></i>برنامج أو برنامجان</span><span><i class="cv cv2"></i>3 إلى 5</span><span><i class="cv cv3"></i>6 فأكثر</span><span><i class="cv late"></i>لا يبدأ أي من برامجه قبل 2028</span></div>
+    <div class="cov">${D.priorities.map(p => `<div class="covr ax${p.axis}"><a class="covn" href="#/priority/${p.id}">${esc(p.short)}</a><div class="covc">${p.goals.map(g => `<a href="#/goal/${g}" class="cg ${n(g) <= 2 ? "cv1" : n(g) <= 5 ? "cv2" : "cv3"} ${w1(g) ? "" : "late"}" title="${esc(VG[g].text)}"><b>${n(g)}</b><span>هدف ${g.split(".")[1]}</span></a>`).join("")}</div></div>`).join("")}</div>
+    <div class="two" style="margin-top:20px">
+      <div class="blk"><h3>كل الأهداف مغطاة</h3><p>لكل هدف من الأهداف الـ75 برنامج واحد على الأقل في الخطة، لكن التوزيع متفاوت: من برنامج واحد إلى ${Math.max(...D.vgoals.map(g => g.programs.length))} برنامجاً للهدف.</p></div>
+      <div class="blk"><h3>${thin.length} هدفاً بتغطية رقيقة</h3><p>يخدم كلاً منها برنامج أو برنامجان فقط؛ أي تعثر في برنامج واحد يترك الهدف بلا محرّك.</p></div>
+      <div class="blk"><h3>${late.length} أهداف تتأخر بدايتها</h3><p>كل برامجها تبدأ في برنامج العمل الثاني (2028–2029)، فلا شيء يتحرك نحوها في أول سنتين.</p></div>
+    </div>
+    ${sec("الأهداف ذات التغطية الرقيقة")}<div class="card list">${thin.sort((a, b) => a.programs.length - b.programs.length).map(g => `<a class="goal ax${PR[g.p].axis}" href="#/goal/${g.id}"><span class="gn">${cd(g.id, ".")}</span><span class="gt">${esc(g.text)} <span class="muted" style="font-size:12.5px">أولوية ${esc(PR[g.p].short)}</span></span><span class="gc">${g.programs.length === 1 ? "برنامج واحد" : "برنامجان"}${w1(g.id) ? "" : "، تبدأ 2028"}</span></a>`).join("")}</div>
+    <p class="src">الربط بين البرامج والأهداف من حقل «أهداف رؤية عُمان 2040 المرتبطة بالبرنامج» في مجلد البرامج الاستراتيجية.</p>`;
+  } else if (lens === "targets") {
+    const rows = AL.comparisons.map(c => ({ c, i: IND.map[c.code] })).filter(x => x.i);
+    body = `${sec("ميزان المستهدفات: الخطة مقابل مستهدفات الرؤية 2030", "للمؤشرات التي يقابلها رقم في الإطار الاقتصادي أو المالي للخطة")}
+    <div class="tw" style="max-height:none"><table class="bal"><thead><tr><th>المؤشر</th><th>آخر قراءة فعلية</th><th>ما تتوقعه الخطة</th><th>مستهدف الرؤية 2030</th><th>القراءة</th></tr></thead><tbody>
+    ${rows.map(({ c, i }) => { const [cls, lab] = verdict(c, i); return `<tr><td><a href="${indLink(c.code)}" style="text-decoration:none;font-weight:500">${esc(i.name)}</a><div class="muted" style="font-size:12px">${esc(c.how)}${c.kind === "derived" ? " <b style='color:var(--gold)'>محسوب من جداول الخطة</b>" : ""} — ${c.pages.map(p => pageLink(p)).join("، ")}</div>${c.flag ? `<div style="font-size:12px;color:var(--mid)">${esc(c.flag)}</div>` : ""}${c.note ? `<div class="muted" style="font-size:12px">${esc(c.note)}</div>` : ""}</td>
+      <td class="n">${i.last ? `${fx(i.last[1], i.unit)} <span class="muted">(${i.last[0]})</span>` : "—"}</td>
+      <td class="n"><b>${fx(c.basis === "avg" ? c.planavg : c.plan2030, i.unit)}</b> <span class="muted">${c.basis === "avg" ? "متوسط 2026–2030" : "في 2030"}</span></td>
+      <td class="n"><b>${fx(+i.t30, i.unit)}</b></td><td><span class="vd ${cls}">${lab}</span></td></tr>`; }).join("")}
+    </tbody></table></div>
+    <div class="two" style="margin-top:16px">
+      <div class="blk"><h3>كيف تُقرأ</h3><p>«فجوة»: ما تتوقعه الخطة أقل من مستهدف الرؤية لعام 2030. «قريب»: الفرق في حدود 5%. «متسق»: يبلغ المستهدف أو يتجاوزه (أو يبقى دون السقف للمؤشرات التي الانخفاض فيها أفضل).</p></div>
+      <div class="blk"><h3>مؤشرات بلا مقابل رقمي في الخطة</h3><p>${Object.entries(IND.map).filter(([k]) => !AL.comparisons.some(c => c.code === k) && !/^U-02-/.test(k)).length} مؤشراً من مؤشرات الرؤية لا تذكر الخطة لها رقماً مستهدفاً، فتُتابع عبر البرامج المرتبطة بها في «فجوات القياس».</p></div>
+    </div>`;
+  } else {
+    const byP = {}; Object.entries(IND.map).forEach(([k, i]) => { if (/^U-02-/.test(k)) return; const p = prOf(i.priority); if (p) (byP[p.id] ||= []).push([k, i]); });
+    const rows = D.priorities.map(p => ({ p, n: p.programs.length, inds: byP[p.id] || [] })).map(x => ({ ...x, r: x.n / Math.max(1, x.inds.length), usable: x.inds.filter(([, i]) => i.t30 != null && i.last).length })).sort((a, b) => b.r - a.r);
+    const linked = c => AL.links.items.filter(l => l.code === c && l.status === "معتمد");
+    body = `${sec("فجوات القياس: برامج كثيرة ومؤشرات قليلة", "عدد برامج الأولوية مقابل مؤشرات الرؤية المحدثة التي تقيسها")}
+    <div class="card list">${rows.map(x => `<details class="mrow ax${x.p.axis}"><summary><span class="mn"><a href="#/priority/${x.p.id}">${esc(x.p.name)}</a></span>
+      <span class="mbar"><i style="width:${Math.min(100, x.n / 29 * 100)}%"></i></span>
+      <span class="mk"><b>${x.n}</b> برنامجاً</span><span class="mk"><b>${x.inds.length}</b> مؤشرات${x.usable < x.inds.length ? `، ${x.usable} بمستهدف وقراءة` : ""}</span>
+      <span class="vd ${x.r >= 10 || x.usable === 0 ? "gap" : x.r >= 5 ? "near" : "ok"}">${x.r >= 10 || x.usable === 0 ? "قياس ضعيف" : x.r >= 5 ? "قياس محدود" : "قياس كافٍ"}</span></summary>
+      <div class="mdet">${x.inds.map(([k, i]) => `<div class="mi"><a href="${indLink(k)}">${esc(i.name)}</a><span class="muted">${i.t30 == null ? "بلا مستهدف معتمد" : "مستهدف 2030: " + fx(+i.t30, i.unit)}${i.last ? "، آخر قراءة " + fx(i.last[1], i.unit) + " (" + i.last[0] + ")" : "، بلا قراءات"}</span><span class="muted">${linked(k).length ? linked(k).map(l => (l.programs || []).join("، ")).join("؛ ") : "لم يُعتمد ربطه ببرامج بعد"}</span></div>`).join("") || `<div class="muted">لا مؤشر محدث لهذه الأولوية.</div>`}</div></details>`).join("")}</div>
+    <div class="two" style="margin-top:16px">
+      <div class="blk"><h3>لماذا يهم</h3><p>حين تكثر البرامج ويقل القياس، تُنفَّذ برامج دون أداة تقيس أثرها على أهداف الرؤية. هذه الأولويات أولى بربط مؤشراتها ببرامجها أولاً.</p></div>
+      <div class="blk"><h3>الربط بين المؤشر والبرنامج</h3><p>يُعتمد يدوياً من فريق الرؤية: لكل مؤشر البرامج التي يُتوقع أن تحرّكه، بنوع الربط (مباشر أو جزئي) والمبرر. يظهر هنا ما يُعتمد فقط.</p></div>
+    </div>`;
+  }
+  main.innerHTML = head + body;
+};
+
 V.notfound = () => { main.innerHTML = `<div class="card pad">لم يُعثر على الصفحة المطلوبة. <a href="#/">العودة للرئيسية</a></div>`; };
 
 /* ── التوجيه ── */
@@ -367,7 +446,7 @@ function route() {
   const h = decodeURIComponent(location.hash.replace(/^#/, "")) || "/";
   const [path, qs] = h.split("?"); const parts = path.split("/").filter(Boolean);
   const params = Object.fromEntries(new URLSearchParams(qs || ""));
-  const tab = { "": "home", priorities: "priorities", priority: "priorities", goal: "priorities", goals: "priorities", "plan-goal": "home", programs: "programs", program: "programs", entities: "entities", entity: "entities", numbers: "numbers", doc: "doc", page: "doc" }[parts[0] || ""] || "home";
+  const tab = { align: "align", "": "home", priorities: "priorities", priority: "priorities", goal: "priorities", goals: "priorities", "plan-goal": "home", programs: "programs", program: "programs", entities: "entities", entity: "entities", numbers: "numbers", doc: "doc", page: "doc" }[parts[0] || ""] || "home";
   $$(".tabs a").forEach(a => a.toggleAttribute("aria-current", a.dataset.tab === tab) && a.setAttribute("aria-current", "page"));
   $("#sr").hidden = true;
   const keepScroll = /#n\d+$|#pol$/.test(location.hash);
@@ -378,6 +457,7 @@ function route() {
     case "goal": V.goal(parts[1]); break;
     case "goals": V.goals(); break;
     case "plan-goal": V.planGoal(parts[1]); break;
+    case "align": V.align(parts[1]); break;
     case "programs": V.programs(params); break;
     case "program": V.program(parts[1]); break;
     case "entities": V.entities(); break;
