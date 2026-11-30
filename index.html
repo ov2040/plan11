@@ -29,14 +29,24 @@
   <button id="theme" class="icon-btn" type="button" aria-label="الوضع الداكن أو الفاتح" title="الوضع الداكن أو الفاتح">◐</button>
 </header>
 <nav class="tabs" aria-label="الأقسام">
-  <a href="#/" data-tab="home"><i aria-hidden="true">⌂</i><span>الرئيسية</span></a>
-  <a href="#/align" data-tab="align"><i aria-hidden="true">⇄</i><span>التوافق مع الرؤية</span></a>
-  <a href="#/priorities" data-tab="priorities"><i aria-hidden="true">◈</i><span>الأولويات</span></a>
+  <a href="#/" data-tab="home"><i aria-hidden="true">▦</i><span>اللوحة</span></a>
   <a href="#/programs" data-tab="programs"><i aria-hidden="true">▤</i><span>البرامج</span></a>
-  <a href="#/entities" data-tab="entities"><i aria-hidden="true">⌘</i><span>الجهات</span></a>
-  <a href="#/numbers" data-tab="numbers"><i aria-hidden="true">%</i><span>الأرقام</span></a>
-  <a href="#/doc" data-tab="doc"><i aria-hidden="true">❏</i><span>الوثيقة</span></a>
+  <a href="#/align" data-tab="align"><i aria-hidden="true">⇄</i><span>التوافق</span></a>
+  <a href="#/about" data-tab="about"><i aria-hidden="true">ⓘ</i><span>عن الخطة</span></a>
+  <a class="dsk" href="#/priorities" data-tab="priorities"><i aria-hidden="true">◈</i><span>الأولويات</span></a>
+  <a class="dsk" href="#/entities" data-tab="entities"><i aria-hidden="true">⌘</i><span>الجهات</span></a>
+  <a class="dsk" href="#/numbers" data-tab="numbers"><i aria-hidden="true">%</i><span>الأرقام</span></a>
+  <a class="dsk" href="#/doc" data-tab="doc"><i aria-hidden="true">❏</i><span>الوثيقة</span></a>
+  <button id="morebtn" class="mob" type="button" aria-expanded="false" aria-controls="more"><i aria-hidden="true">⋯</i><span>المزيد</span></button>
 </nav>
+<div id="more" class="more" hidden><div class="sheet" role="dialog" aria-label="المزيد">
+  <a href="#/priorities" data-tab="priorities"><i aria-hidden="true">◈</i><span><b>الأولويات</b><small>الأولويات الاثنتا عشرة وسياساتها</small></span></a>
+  <a href="#/goals" data-tab="goals"><i aria-hidden="true">◎</i><span><b>أهداف الرؤية</b><small>75 هدفاً وبرامج كل هدف</small></span></a>
+  <a href="#/entities" data-tab="entities"><i aria-hidden="true">⌘</i><span><b>الجهات</b><small>ما تقوده كل جهة وما تسانده</small></span></a>
+  <a href="#/numbers" data-tab="numbers"><i aria-hidden="true">%</i><span><b>الأرقام والجداول</b><small>الإطار الاقتصادي والمالي</small></span></a>
+  <a href="#/doc" data-tab="doc"><i aria-hidden="true">❏</i><span><b>الوثيقة</b><small>صفحات الوثيقة الأصلية</small></span></a>
+  <button id="theme2" type="button"><i aria-hidden="true">◐</i><span><b>الوضع الداكن / الفاتح</b></span></button>
+</div></div>
 <main id="main" tabindex="-1"><div class="loading">جارٍ تحميل الخطة…</div></main>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <footer class="foot">

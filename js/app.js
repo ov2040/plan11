@@ -125,15 +125,83 @@ function progText(p) {
 
 /* ── الصفحات ── */
 const V = {};
-V.home = () => {
-  const cnt = id => D.programs.filter(p => p.p === id).length;
+/* ── لوحة الخطة (الرئيسية) ── */
+const DS = { ax: "", p: 0, m: "goals" };
+const leadsOf = L => { const m = {}; L.forEach(p => p.leads.forEach(l => (m[l] ||= []).push(p))); return Object.entries(m).sort((a, b) => b[1].length - a[1].length); };
+const indsOf = pid => IND ? Object.entries(IND.map).filter(([k, i]) => !/^U-02-/.test(k) && prOf(i.priority)?.id === pid) : null;
+const distBar = (title, segs) => { const tot = segs.reduce((s, x) => s + x[1], 0);
+  return `<div class="dbar"><div class="dbl">${title}</div><div class="dbs">${segs.map(([l, n, h, c], i) => `<a href="${h}" class="s${i}" style="flex:${n} 1 0" title="${esc(l)}: ${n}"><b>${n}</b><span>${esc(l)}</span></a>`).join("")}</div></div>`; };
+function pcard(p) {
+  const L = D.programs.filter(x => x.p === p.id), w1 = L.filter(x => x.wp === 1).length, inds = indsOf(p.id);
+  return `<button type="button" class="pc ax${p.axis}" data-p="${p.id}" aria-expanded="${DS.p === p.id}" aria-controls="lp">
+    <span class="pt">${esc(p.short)}</span>
+    <span class="pbig"><b>${L.length}</b><small>برنامجاً</small></span>
+    <span class="pbar" aria-hidden="true"><i style="width:${w1 / L.length * 100}%"></i></span>
+    <span class="pm"><span>${p.goals.length} أهداف</span><span>${leadsOf(L).length} جهة</span><span data-ind="${p.id}">${inds ? inds.length + " مؤشرات" : "…"}</span></span></button>`;
+}
+function lpanel(p, m) {
+  const L = D.programs.filter(x => x.p === p.id), leads = leadsOf(L), inds = indsOf(p.id);
+  const tabs = [["goals", p.goals.length, "هدفاً للرؤية"], ["progs", L.length, "برنامجاً"], ["ents", leads.length, "جهة قائدة"], ["inds", inds ? inds.length : "…", "مؤشراً يقيسها"]];
+  const chip = c => `<a class="pg" href="#/program/${c}"><span class="code">${cd(c)}</span>${esc(PG[c].name)}</a>`;
+  let body = "";
+  if (m === "goals") body = `<p class="lhint">كل هدف من أهداف الرؤية والبرامج التي تخدمه. البرنامج الواحد قد يخدم أكثر من هدف.</p>` + p.goals.map(g => { const v = VG[g];
+    return `<div class="lg"><a class="lgh" href="#/goal/${g}"><span class="gn">${cd(g, ".")}</span><span class="gt">${esc(v.text)}</span><span class="gc ${v.programs.length <= 2 ? "thin" : ""}">${v.programs.length}</span></a><div class="pgs">${v.programs.map(chip).join("")}</div></div>`; }).join("");
+  else if (m === "progs") body = [1, 2].map(w => { const S = L.filter(x => x.wp === w); return S.length ? `<div class="lsub">تبدأ في ${wpShort(w)} <span>${S.length}</span></div><div class="mcards">${S.map(x => `<a class="mc" href="#/program/${x.code}"><span class="mch"><span class="code">${cd(x.code)}</span><span class="chip ${x.track === "اقتصادي" ? "eco" : "dev"}">${x.track}</span><span class="chip c-${x.cost}">${x.cost}</span></span><b>${esc(x.name)}</b><span class="mcl">${esc(x.leads.join("، "))}</span><span class="mcg">${x.goals.map(g => `<i>${g}</i>`).join("")}</span></a>`).join("")}</div>` : ""; }).join("");
+  else if (m === "ents") {
+    const mx = leads[0] ? leads[0][1].length : 1;
+    const mine = new Set(L.flatMap(x => [...x.leads, ...x.support]));
+    const rel = D.priorities.filter(q => q.id !== p.id).map(q => { const s = new Set(D.programs.filter(x => x.p === q.id).flatMap(x => [...x.leads, ...x.support])); return [q, [...mine].filter(e => s.has(e)).length]; }).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    body = `<p class="lhint">الجهات المسؤولة عن تنفيذ برامج الأولوية، وعدد ما تقوده منها.</p><div class="ents2">${leads.map(([e, ps]) => `<a class="er" href="#/entity/${encodeURIComponent(e)}"><span class="en">${esc(e)}</span><span class="eb"><i style="width:${ps.length / mx * 100}%"></i></span><b>${ps.length}</b></a>`).join("")}</div>
+    <div class="lsub">أولويات تشترك معها في الجهات نفسها</div><p class="lhint">عدد الجهات (القائدة أو المساندة) المشتركة؛ كلما زاد احتاج التنفيذ إلى تنسيق أكبر بين الأولويتين.</p>
+    <div class="rel">${rel.map(([q, n]) => `<a href="#/?p=${q.id}&m=ents" class="ax${q.axis}"><span>${esc(q.short)}</span><b>${n}</b></a>`).join("")}</div>`;
+  } else body = !inds ? `<div class="muted pad">جارٍ قراءة المؤشرات…</div>` : inds.length ? `<p class="lhint">مؤشرات الرؤية المحدثة لهذه الأولوية من تطبيق المؤشرات${IND.live ? "" : ` (لقطة ${esc(String(IND.date || "").slice(0, 10))})`}.</p><div class="inds">${inds.map(([k, i]) => `<a class="ind" href="${indLink(k)}"><b>${esc(i.name)}</b><span><em>آخر قراءة</em>${i.last ? `<bdi dir="ltr">${fx(i.last[1], i.unit)}</bdi> <small>(${i.last[0]})</small>` : "—"}</span><span><em>مستهدف 2030</em>${i.t30 == null ? "—" : `<bdi dir="ltr">${fx(+i.t30, i.unit)}</bdi>`}</span></a>`).join("")}</div><p class="lhint">${L.length} برنامجاً مقابل ${inds.length} مؤشرات: <a href="#/align/measure">قراءة فجوات القياس</a>.</p>` : `<div class="muted pad">لا مؤشر محدث لهذه الأولوية.</div>`;
+  return `<section id="lp" class="lp ax${p.axis}" aria-label="ارتباطات أولوية ${esc(p.name)}">
+    <div class="lph"><div><small>الأولوية ${p.id} · محور ${esc(AXN[p.axis].name)}</small><h2>${esc(p.name)}</h2></div><button type="button" class="x" aria-label="إغلاق">×</button></div>
+    <div class="chain" role="tablist">${tabs.map(([k, n, l]) => `<button type="button" role="tab" data-m="${k}" aria-selected="${k === m}"><b>${n}</b><span>${l}</span></button>`).join("")}</div>
+    <div class="lpb">${body}</div>
+    <div class="lpf"><a class="btn pri" href="#/priority/${p.id}">صفحة الأولوية كاملة</a><a class="btn" href="#/programs?p=${p.id}">في مستكشف البرامج</a></div></section>`;
+}
+V.home = params => {
+  if (params) { DS.p = +params.p || 0; DS.m = params.m || "goals"; }
+  const P = D.programs, c = f => P.filter(f).length;
+  main.innerHTML = `<section class="dhead"><div class="dt"><h1>لوحة الخطة</h1><p>اضغط أي أولوية لترى أهداف الرؤية التي تخدمها وبرامجها والجهات المنفذة والمؤشرات التي تقيسها.</p></div>
+    <div class="kpi4"><a href="#/programs"><b>${P.length}</b><span>برنامجاً</span></a><a href="#/priorities"><b>${D.priorities.length}</b><span>أولوية</span></a><a href="#/goals"><b>${D.vgoals.length}</b><span>هدفاً للرؤية</span></a><a href="#/entities"><b>${ENT.length}</b><span>جهة</span></a></div></section>
+  <div class="dists">${distBar("بدء التنفيذ", [["2026–2027", c(p => p.wp === 1), "#/programs?wp=1"], ["2028–2029", c(p => p.wp === 2), "#/programs?wp=2"]])}
+    ${distBar("المسار", [["اقتصادي", c(p => p.track === "اقتصادي"), "#/programs?tr=اقتصادي"], ["تنموي", c(p => p.track === "تنموي"), "#/programs?tr=تنموي"]])}
+    ${distBar("التكلفة", [["منخفضة", c(p => p.cost === "منخفض"), "#/programs?cost=منخفض"], ["متوسطة", c(p => p.cost === "متوسط"), "#/programs?cost=متوسط"], ["مرتفعة", c(p => p.cost === "مرتفع"), "#/programs?cost=مرتفع"]])}</div>
+  <div class="axf" role="group" aria-label="تصفية حسب المحور"><button type="button" data-ax="" aria-pressed="${!DS.ax}">كل المحاور</button>${D.axes.map(a => `<button type="button" class="ax${a.id}" data-ax="${a.id}" aria-pressed="${DS.ax == a.id}"><i></i>${esc(a.name)}</button>`).join("")}</div>
+  <div class="pgrid" id="pgrid">${D.axes.map(a => `<div class="axrow ax${a.id}" data-a="${a.id}"><span>محور ${esc(a.name)}</span><small>${a.programs} برنامجاً</small></div>${D.priorities.filter(p => p.axis === a.id).map(pcard).join("")}`).join("")}</div>
+  <div class="legend"><span><i></i>الجزء الداكن من الشريط: برامج تبدأ في 2026–2027</span></div>`;
+  const grid = $("#pgrid");
+  const applyAx = () => { $$(".axf button").forEach(b => b.setAttribute("aria-pressed", b.dataset.ax === String(DS.ax))); $$("[data-a],.pc", grid).forEach(el => { const a = el.dataset.a || PR[el.dataset.p].axis; el.hidden = !!DS.ax && String(a) !== String(DS.ax); }); };
+  const sync = () => history.replaceState(null, "", DS.p ? `#/?p=${DS.p}&m=${DS.m}` : "#/");
+  const open = (pid, scroll) => {
+    $("#lp")?.remove(); $$(".pc", grid).forEach(b => b.setAttribute("aria-expanded", String(+b.dataset.p === pid)));
+    DS.p = pid; sync(); if (!pid) return;
+    const card = $(`.pc[data-p="${pid}"]`, grid);
+    let last = card; for (let n = card.nextElementSibling; n && n.classList.contains("pc") && !n.hidden && n.offsetTop === card.offsetTop; n = n.nextElementSibling) last = n;
+    last.insertAdjacentHTML("afterend", lpanel(PR[pid], DS.m));
+    const lp = $("#lp");
+    $(".x", lp).onclick = () => { open(0); card.focus(); };
+    $$(".chain button", lp).forEach(b => b.onclick = () => { DS.m = b.dataset.m; open(pid); });
+    if (scroll) card.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start" });
+  };
+  $$(".pc", grid).forEach(b => b.onclick = () => { const id = +b.dataset.p; if (DS.p === id) return open(0); DS.m = DS.m || "goals"; open(id, true); });
+  $$(".axf button").forEach(b => b.onclick = () => { DS.ax = b.dataset.ax; if (DS.p && DS.ax && String(PR[DS.p].axis) !== DS.ax) open(0); applyAx(); if (DS.p) open(DS.p); });
+  applyAx();
+  if (DS.p) requestAnimationFrame(() => open(DS.p, !!params?.p));
+  let rw = innerWidth; window.onresize = () => { if (DS.p && $("#pgrid") && innerWidth !== rw) { rw = innerWidth; open(DS.p); } };
+  loadAlign().then(() => { if (!$("#pgrid")) return; $$("[data-ind]").forEach(s => s.textContent = indsOf(+s.dataset.ind).length + " مؤشرات"); if (DS.p) open(DS.p); }).catch(() => {});
+};
+
+/* ── عن الخطة: كيف بُنيت وما تسعى إليه ── */
+V.about = () => {
   const maxG = Math.max(...D.plan_goals.map(g => g.programs));
   main.innerHTML = `
   <section class="hero">
     <div>
       <h1>خطة التنمية الخمسية الحادية عشرة<span class="years">2026 – 2030م</span></h1>
-      <p class="lede">الخطة التنفيذية الثانية لرؤية عُمان 2040: <b>${D.programs.length}</b> برنامجاً استراتيجياً تخدم <b>12</b> أولوية وطنية في <b>4</b> محاور. اكتب أي كلمة في البحث أعلاه، أو اختر أولوية من الفسيفساء.</p>
-      <div class="ask"><span>جرّب:</span>${["وزارة العمل", "الذكاء الاصطناعي", "الهيدروجين", "فرص العمل", "الإطار المالي", "المحافظات"].map(q => `<button type="button" data-q="${q}">${q}</button>`).join("")}</div>
+      <p class="lede">الخطة التنفيذية الثانية لرؤية عُمان 2040: <b>${D.programs.length}</b> برنامجاً استراتيجياً تخدم <b>12</b> أولوية وطنية في <b>4</b> محاور.</p>
     </div>
     <div class="facts-line">
       <a href="#/goals"><b>75</b><span>هدفاً استراتيجياً للرؤية</span></a>
@@ -144,23 +212,18 @@ V.home = () => {
       <a href="#/numbers/t7"><b>4%</b><span>متوسط النمو الحقيقي المتوقع</span></a>
     </div>
   </section>
-  ${sec("فسيفساء الخطة", "مساحة كل بلاطة بقدر عدد برامج الأولوية")}
-  <div class="mosaic">${D.axes.map(a => `<div class="mcol ax${a.id}" style="flex:${a.programs} 1 0">
-    ${D.priorities.filter(p => p.axis === a.id).map(p => { const t = cnt(p.id), w1 = D.programs.filter(x => x.p === p.id && x.wp === 1).length;
-      return `<a class="tile" href="#/priority/${p.id}" style="flex:${t} 1 0" title="${esc(p.name)}"><span class="nm">${esc(p.name)}</span><span class="n">${t}<small>برنامجاً</small></span><span class="wp"><i style="width:${w1 / t * 100}%"></i><i style="width:${(t - w1) / t * 100}%"></i></span></a>`; }).join("")}
-    <div class="lab"><span>${esc(a.name)}</span><span>${a.programs}</span></div></div>`).join("")}</div>
-  <div class="legend"><span><i></i>تبدأ في 2026–2027</span><span><i class="l2"></i>تبدأ في 2028–2029</span></div>
   ${sec("ما تسعى إليه الخطة", "الأهداف الاستراتيجية الستة وعدد البرامج التي تحقق كلاً منها")}
   <div class="goals6">${D.plan_goals.map(g => `<a class="g6" href="#/plan-goal/${g.id}"><span class="n">${g.programs}</span><h3>${esc(g.name)}</h3><span class="b"><i style="width:${g.programs / maxG * 100}%"></i></span><span class="m">${g.areas.length} مجالات رئيسية</span></a>`).join("")}</div>
   ${sec("كيف بُنيت الخطة")}
   <div class="two">
     ${D.extra.tracks.map(t => `<div class="blk"><h3>${esc(t.t)}</h3><p>${esc(t.d)}</p><div class="src">${pageLink(t.page)}</div></div>`).join("")}
+    <div class="blk"><h3>منهجيات التخطيط</h3><p>${D.extra.methods.join("، ")}.</p></div>
     <div class="blk"><h3>القطاعات ذات الأولوية</h3><p>القطاعات الرئيسية: ${D.extra.sectors.main.join("، ")}. والداعمة: ${D.extra.sectors.support.join("، ")}.</p><div class="src">${pageLink(68, "ص 68")} <a href="#/numbers/t5">معدلات النمو المتوقعة لها</a></div></div>
     <div class="blk"><h3>أبرز المخاطر المحتملة</h3><p>${D.extra.risks.join("، ")}.</p><div class="src">${pageLink(77)}</div></div>
     <div class="blk"><h3>المبادئ</h3><p>${D.extra.principles.map(p => p.t).join("، ")}.</p><div class="src">${pageLink(29)}</div></div>
     <div class="blk"><h3>لماذا هذه الخطة مهمة</h3><p>${D.extra.importance.map(i => i.t).join("؛ ")}.</p><div class="src">${pageLink(16)}</div></div>
-  </div>`;
-  $$("[data-q]").forEach(b => b.onclick = () => { const q = $("#q"); q.value = b.dataset.q; q.focus(); renderSR(q.value); });
+  </div>
+  <div class="actions"><a class="btn" href="#/numbers">أرقام الخطة وجداولها</a><a class="btn" href="#/doc">قراءة الوثيقة</a></div>`;
 };
 
 V.priorities = () => {
@@ -210,7 +273,7 @@ V.goals = () => {
 
 V.planGoal = id => {
   const g = D.plan_goals.find(x => x.id === +id); if (!g) return V.notfound();
-  main.innerHTML = `<div class="crumbs"><a href="#/">الرئيسية</a> › الأهداف الاستراتيجية للخطة</div>
+  main.innerHTML = `<div class="crumbs"><a href="#/about">عن الخطة</a> › الأهداف الاستراتيجية للخطة</div>
   <section class="phead"><div class="ax">الهدف الاستراتيجي ${["","الأول","الثاني","الثالث","الرابع","الخامس","السادس"][g.id]} للخطة</div><h1>${esc(g.name)}</h1><p style="margin:0">${esc(g.lead)}</p>
   <div class="kpis"><div><b>${g.programs}</b><span>برنامجاً يحقق الهدف</span></div><div><b>${g.areas.length}</b><span>مجالات رئيسية</span></div></div></section>
   ${sec("المجالات الرئيسية")}<div class="grid g2">${g.areas.map(a => `<div class="card pol"><h4>${esc(a.t)}</h4><p>${esc(a.d)}</p></div>`).join("")}</div>
@@ -446,12 +509,15 @@ function route() {
   const h = decodeURIComponent(location.hash.replace(/^#/, "")) || "/";
   const [path, qs] = h.split("?"); const parts = path.split("/").filter(Boolean);
   const params = Object.fromEntries(new URLSearchParams(qs || ""));
-  const tab = { align: "align", "": "home", priorities: "priorities", priority: "priorities", goal: "priorities", goals: "priorities", "plan-goal": "home", programs: "programs", program: "programs", entities: "entities", entity: "entities", numbers: "numbers", doc: "doc", page: "doc" }[parts[0] || ""] || "home";
-  $$(".tabs a").forEach(a => a.toggleAttribute("aria-current", a.dataset.tab === tab) && a.setAttribute("aria-current", "page"));
+  const tab = { align: "align", "": "home", about: "about", priorities: "priorities", priority: "priorities", goal: "priorities", goals: "priorities", "plan-goal": "about", programs: "programs", program: "programs", entities: "entities", entity: "entities", numbers: "numbers", doc: "doc", page: "doc" }[parts[0] || ""] || "home";
+  $$(".tabs a, #more a[data-tab]").forEach(a => a.toggleAttribute("aria-current", a.dataset.tab === tab) && a.setAttribute("aria-current", "page"));
+  $("#morebtn").classList.toggle("cur", !!$(`#more a[data-tab="${tab}"]`)); closeMore();
+  window.onresize = null;
   $("#sr").hidden = true;
   const keepScroll = /#n\d+$|#pol$/.test(location.hash);
   switch (parts[0]) {
-    case undefined: V.home(); break;
+    case undefined: V.home(params); break;
+    case "about": V.about(); break;
     case "priorities": V.priorities(); break;
     case "priority": V.priority(+parts[1].split("#")[0]); break;
     case "goal": V.goal(parts[1]); break;
@@ -472,9 +538,13 @@ function route() {
 }
 
 /* ── التشغيل ── */
+function closeMore() { const m = $("#more"); if (m && !m.hidden) { m.hidden = true; $("#morebtn").setAttribute("aria-expanded", "false"); } }
 function theme() {
   const t = localStorage.getItem("p11-theme"); if (t) document.documentElement.dataset.theme = t;
-  $("#theme").onclick = () => { const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); const n = cur === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = n; localStorage.setItem("p11-theme", n); };
+  $("#morebtn").onclick = () => { const m = $("#more"); m.hidden = !m.hidden; $("#morebtn").setAttribute("aria-expanded", String(!m.hidden)); };
+  $("#more").addEventListener("click", e => { if (e.target === $("#more")) closeMore(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeMore(); });
+  $$("#theme, #theme2").forEach(b => b.onclick = () => { const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); const n = cur === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = n; localStorage.setItem("p11-theme", n); });
 }
 async function init() {
   theme();
@@ -485,6 +555,7 @@ async function init() {
   ENT = Object.values(em);
   buildIndex();
   const q = $("#q"); let tmr;
+  const ph = () => q.placeholder = innerWidth < 760 ? "ابحث في الخطة…" : "ابحث في الخطة: برنامج، جهة، رقم، سياسة… (اضغط /)"; ph(); addEventListener("resize", ph);
   q.addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(() => renderSR(q.value), 60); });
   q.addEventListener("keydown", srKey);
   q.addEventListener("focus", () => q.value && renderSR(q.value));

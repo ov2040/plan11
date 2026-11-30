@@ -1,5 +1,5 @@
 // الخطة 11: يعمل بدون إنترنت. الصفحة والبيانات والكود من الشبكة أولاً، وصور الصفحات من الذاكرة أولاً.
-const VERSION = "p11-20261129c";
+const VERSION = "p11-20261130a";
 const SHELL = ["./", "index.html", "css/app.css", "js/app.js", "data/plan.json", "data/alignment.json", "fonts/fonts.css", "manifest.webmanifest", "icons/icon-192.png",
   "fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2", "fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2", "fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2",
   "fonts/ibm-plex-sans-arabic-latin-400-normal.woff2", "fonts/alexandria-arabic-600-normal.woff2", "fonts/alexandria-arabic-700-normal.woff2", "fonts/alexandria-arabic-800-normal.woff2"];
