@@ -1,14 +1,15 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1F2D52">
+<meta name="theme-color" content="#FFFFFF">
 <meta name="robots" content="noindex">
 <title>الخطة الخمسية الحادية عشرة — دليل تفاعلي</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192.png">
+<link rel="icon" href="icons/plan11-logo.svg" type="image/svg+xml">
+<link rel="alternate icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="css/app.css">
@@ -16,8 +17,9 @@
 <body>
 <a class="skip" href="#main">تخطَّ إلى المحتوى</a>
 <header class="bar">
-  <a class="brand" href="#/" aria-label="الرئيسية">
-    <span class="mark" aria-hidden="true"></span>
+  <button id="back" class="back" type="button" hidden aria-label="رجوع"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 5.6 7.2 7l5 5-5 5 1.4 1.4 6.4-6.4z"/></svg><span>رجوع</span></button>
+  <a class="brand" href="#/" aria-label="لوحة القيادة — خطة التنمية الخمسية الحادية عشرة">
+    <img class="logo" src="icons/plan11-logo.svg" alt="" width="34" height="53">
     <span class="bt"><b>الخطة الخمسية الحادية عشرة</b><small>2026–2030م · الخطة التنفيذية الثانية لرؤية عُمان 2040</small></span>
   </a>
   <div class="search" role="search">
@@ -26,10 +28,11 @@
     <kbd>/</kbd>
     <div id="sr" class="sr" role="listbox" hidden></div>
   </div>
+  <button id="share" class="icon-btn share" type="button" aria-label="مشاركة رابط هذه الصفحة" title="مشاركة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16a3 3 0 0 0-2.4 1.2l-6.7-3.4a3 3 0 0 0 0-1.6l6.7-3.4A3 3 0 1 0 15 7l-6.7 3.4a3 3 0 1 0 0 3.2L15 17a3 3 0 1 0 3-1Z"/></svg></button>
   <button id="theme" class="icon-btn" type="button" aria-label="الوضع الداكن أو الفاتح" title="الوضع الداكن أو الفاتح">◐</button>
 </header>
 <nav class="tabs" aria-label="الأقسام">
-  <a href="#/" data-tab="home"><i aria-hidden="true">▦</i><span>اللوحة</span></a>
+  <a href="#/" data-tab="home"><i aria-hidden="true">▦</i><span>لوحة القيادة</span></a>
   <a href="#/programs" data-tab="programs"><i aria-hidden="true">▤</i><span>البرامج</span></a>
   <a href="#/align" data-tab="align"><i aria-hidden="true">⇄</i><span>التوافق</span></a>
   <a href="#/about" data-tab="about"><i aria-hidden="true">ⓘ</i><span>عن الخطة</span></a>
@@ -39,7 +42,7 @@
   <a class="dsk" href="#/doc" data-tab="doc"><i aria-hidden="true">❏</i><span>الوثيقة</span></a>
   <button id="morebtn" class="mob" type="button" aria-expanded="false" aria-controls="more"><i aria-hidden="true">⋯</i><span>المزيد</span></button>
 </nav>
-<div id="more" class="more" hidden><div class="sheet" role="dialog" aria-label="المزيد">
+<div id="more" class="more" hidden><div class="sheet" role="dialog" aria-modal="true" aria-label="المزيد">
   <a href="#/priorities" data-tab="priorities"><i aria-hidden="true">◈</i><span><b>الأولويات</b><small>الأولويات الاثنتا عشرة وسياساتها</small></span></a>
   <a href="#/goals" data-tab="goals"><i aria-hidden="true">◎</i><span><b>أهداف الرؤية</b><small>75 هدفاً وبرامج كل هدف</small></span></a>
   <a href="#/entities" data-tab="entities"><i aria-hidden="true">⌘</i><span><b>الجهات</b><small>ما تقوده كل جهة وما تسانده</small></span></a>

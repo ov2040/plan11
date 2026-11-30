@@ -133,7 +133,7 @@ const distBar = (title, segs) => { const tot = segs.reduce((s, x) => s + x[1], 0
   return `<div class="dbar"><div class="dbl">${title}</div><div class="dbs">${segs.map(([l, n, h, c], i) => `<a href="${h}" class="s${i}" style="flex:${n} 1 0" title="${esc(l)}: ${n}"><b>${n}</b><span>${esc(l)}</span></a>`).join("")}</div></div>`; };
 function pcard(p) {
   const L = D.programs.filter(x => x.p === p.id), w1 = L.filter(x => x.wp === 1).length, inds = indsOf(p.id);
-  return `<button type="button" class="pc ax${p.axis}" data-p="${p.id}" aria-expanded="${DS.p === p.id}" aria-controls="lp">
+  return `<button type="button" class="pc ax${p.axis}" data-p="${p.id}" aria-expanded="${DS.p === p.id}">
     <span class="pt">${esc(p.short)}</span>
     <span class="pbig"><b>${L.length}</b><small>برنامجاً</small></span>
     <span class="pbar" aria-hidden="true"><i style="width:${w1 / L.length * 100}%"></i></span>
@@ -154,17 +154,17 @@ function lpanel(p, m) {
     body = `<p class="lhint">الجهات المسؤولة عن تنفيذ برامج الأولوية، وعدد ما تقوده منها.</p><div class="ents2">${leads.map(([e, ps]) => `<a class="er" href="#/entity/${encodeURIComponent(e)}"><span class="en">${esc(e)}</span><span class="eb"><i style="width:${ps.length / mx * 100}%"></i></span><b>${ps.length}</b></a>`).join("")}</div>
     <div class="lsub">أولويات تشترك معها في الجهات نفسها</div><p class="lhint">عدد الجهات (القائدة أو المساندة) المشتركة؛ كلما زاد احتاج التنفيذ إلى تنسيق أكبر بين الأولويتين.</p>
     <div class="rel">${rel.map(([q, n]) => `<a href="#/?p=${q.id}&m=ents" class="ax${q.axis}"><span>${esc(q.short)}</span><b>${n}</b></a>`).join("")}</div>`;
-  } else body = !inds ? `<div class="muted pad">جارٍ قراءة المؤشرات…</div>` : inds.length ? `<p class="lhint">مؤشرات الرؤية المحدثة لهذه الأولوية من تطبيق المؤشرات${IND.live ? "" : ` (لقطة ${esc(String(IND.date || "").slice(0, 10))})`}.</p><div class="inds">${inds.map(([k, i]) => `<a class="ind" href="${indLink(k)}"><b>${esc(i.name)}</b><span><em>آخر قراءة</em>${i.last ? `<bdi dir="ltr">${fx(i.last[1], i.unit)}</bdi> <small>(${i.last[0]})</small>` : "—"}</span><span><em>مستهدف 2030</em>${i.t30 == null ? "—" : `<bdi dir="ltr">${fx(+i.t30, i.unit)}</bdi>`}</span></a>`).join("")}</div><p class="lhint">${L.length} برنامجاً مقابل ${inds.length} مؤشرات: <a href="#/align/measure">قراءة فجوات القياس</a>.</p>` : `<div class="muted pad">لا مؤشر محدث لهذه الأولوية.</div>`;
+  } else body = !inds ? `<div class="muted pad">جارٍ قراءة المؤشرات…</div>` : inds.length ? `<p class="lhint">مؤشرات الرؤية المحدثة لهذه الأولوية من تطبيق المؤشرات، ${IND.live ? "مباشرة" : "لقطة محفوظة"} بتاريخ ${esc(String(IND.date || "").slice(0, 10))}. <a href="${AL.indicatorsUrl}">افتح تطبيق المؤشرات</a></p><div class="inds">${inds.map(([k, i]) => `<a class="ind" href="${indLink(k)}"><b>${esc(i.name)}</b><span><em>آخر قراءة</em>${i.last ? `<bdi dir="ltr">${fx(i.last[1], i.unit)}</bdi> <small>(${i.last[0]})</small>` : "—"}</span><span><em>مستهدف 2030</em>${i.t30 == null ? "—" : `<bdi dir="ltr">${fx(+i.t30, i.unit)}</bdi>`}</span></a>`).join("")}</div><p class="lhint">${L.length} برنامجاً مقابل ${inds.length} مؤشرات: <a href="#/align/measure">قراءة فجوات القياس</a>.</p>` : `<div class="muted pad">لا مؤشر محدث لهذه الأولوية.</div>`;
   return `<section id="lp" class="lp ax${p.axis}" aria-label="ارتباطات أولوية ${esc(p.name)}">
     <div class="lph"><div><small>الأولوية ${p.id} · محور ${esc(AXN[p.axis].name)}</small><h2>${esc(p.name)}</h2></div><button type="button" class="x" aria-label="إغلاق">×</button></div>
-    <div class="chain" role="tablist">${tabs.map(([k, n, l]) => `<button type="button" role="tab" data-m="${k}" aria-selected="${k === m}"><b>${n}</b><span>${l}</span></button>`).join("")}</div>
+    <div class="chain" role="group" aria-label="عرض الارتباطات">${tabs.map(([k, n, l]) => `<button type="button" data-m="${k}" aria-pressed="${k === m}"><b>${n}</b><span>${l}</span></button>`).join("")}</div>
     <div class="lpb">${body}</div>
     <div class="lpf"><a class="btn pri" href="#/priority/${p.id}">صفحة الأولوية كاملة</a><a class="btn" href="#/programs?p=${p.id}">في مستكشف البرامج</a></div></section>`;
 }
 V.home = params => {
   if (params) { DS.p = +params.p || 0; DS.m = params.m || "goals"; }
   const P = D.programs, c = f => P.filter(f).length;
-  main.innerHTML = `<section class="dhead"><div class="dt"><h1>لوحة الخطة</h1><p>اضغط أي أولوية لترى أهداف الرؤية التي تخدمها وبرامجها والجهات المنفذة والمؤشرات التي تقيسها.</p></div>
+  main.innerHTML = `<section class="dhead"><div class="dt"><h1>لوحة القيادة</h1><p>اضغط أي أولوية لترى أهداف الرؤية التي تخدمها وبرامجها والجهات المنفذة والمؤشرات التي تقيسها.</p></div>
     <div class="kpi4"><a href="#/programs"><b>${P.length}</b><span>برنامجاً</span></a><a href="#/priorities"><b>${D.priorities.length}</b><span>أولوية</span></a><a href="#/goals"><b>${D.vgoals.length}</b><span>هدفاً للرؤية</span></a><a href="#/entities"><b>${ENT.length}</b><span>جهة</span></a></div></section>
   <div class="dists">${distBar("بدء التنفيذ", [["2026–2027", c(p => p.wp === 1), "#/programs?wp=1"], ["2028–2029", c(p => p.wp === 2), "#/programs?wp=2"]])}
     ${distBar("المسار", [["اقتصادي", c(p => p.track === "اقتصادي"), "#/programs?tr=اقتصادي"], ["تنموي", c(p => p.track === "تنموي"), "#/programs?tr=تنموي"]])}
@@ -183,7 +183,7 @@ V.home = params => {
     last.insertAdjacentHTML("afterend", lpanel(PR[pid], DS.m));
     const lp = $("#lp");
     $(".x", lp).onclick = () => { open(0); card.focus(); };
-    $$(".chain button", lp).forEach(b => b.onclick = () => { DS.m = b.dataset.m; open(pid); });
+    $$(".chain button", lp).forEach(b => b.onclick = () => { DS.m = b.dataset.m; open(pid); $(`#lp .chain button[data-m="${DS.m}"]`)?.focus(); });
     if (scroll) card.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start" });
   };
   $$(".pc", grid).forEach(b => b.onclick = () => { const id = +b.dataset.p; if (DS.p === id) return open(0); DS.m = DS.m || "goals"; open(id, true); });
@@ -512,7 +512,7 @@ function route() {
   const tab = { align: "align", "": "home", about: "about", priorities: "priorities", priority: "priorities", goal: "priorities", goals: "priorities", "plan-goal": "about", programs: "programs", program: "programs", entities: "entities", entity: "entities", numbers: "numbers", doc: "doc", page: "doc" }[parts[0] || ""] || "home";
   $$(".tabs a, #more a[data-tab]").forEach(a => a.toggleAttribute("aria-current", a.dataset.tab === tab) && a.setAttribute("aria-current", "page"));
   $("#morebtn").classList.toggle("cur", !!$(`#more a[data-tab="${tab}"]`)); closeMore();
-  window.onresize = null;
+  window.onresize = null; backBtn(parts);
   $("#sr").hidden = true;
   const keepScroll = /#n\d+$|#pol$/.test(location.hash);
   switch (parts[0]) {
@@ -534,17 +534,40 @@ function route() {
     default: V.notfound();
   }
   if (!keepScroll && parts[0] !== "page" && !(parts[0] === "numbers" && parts[1])) window.scrollTo(0, 0);
+  if (route.ran) main.focus({ preventScroll: true }); route.ran = true;
   document.title = ((($("main h1") || {}).firstChild || {}).textContent || "الخطة الخمسية الحادية عشرة").trim() + " — دليل الخطة 11";
 }
 
 /* ── التشغيل ── */
-function closeMore() { const m = $("#more"); if (m && !m.hidden) { m.hidden = true; $("#morebtn").setAttribute("aria-expanded", "false"); } }
+/* الرجوع والمشاركة */
+function parentOf(parts) {
+  const k = parts[0], id = parts[1];
+  if (k === "program" && PG[id]) return `#/priority/${PG[id].p}`;
+  if (k === "goal" && VG[id]) return `#/priority/${VG[id].p}`;
+  if (k === "priority") return `#/?p=${+id}&m=goals`;
+  if (k === "entity") return "#/entities";
+  if (k === "plan-goal") return "#/about";
+  if (k === "page" || (k === "doc" && id)) return "#/doc";
+  return null;
+}
+function backBtn(parts) {
+  const b = $("#back"), p = parentOf(parts);
+  b.hidden = !p; b.dataset.to = p || "";
+}
+async function share() {
+  const url = location.href, title = document.title;
+  if (navigator.share) { try { await navigator.share({ title, url }); } catch {} return; }
+  copy(url); toast("نُسخ رابط الصفحة");
+}
+function closeMore(refocus) { const m = $("#more"); if (m && !m.hidden) { m.hidden = true; $("#morebtn").setAttribute("aria-expanded", "false"); if (refocus) $("#morebtn").focus(); } }
 function theme() {
-  const t = localStorage.getItem("p11-theme"); if (t) document.documentElement.dataset.theme = t;
-  $("#morebtn").onclick = () => { const m = $("#more"); m.hidden = !m.hidden; $("#morebtn").setAttribute("aria-expanded", String(!m.hidden)); };
-  $("#more").addEventListener("click", e => { if (e.target === $("#more")) closeMore(); });
-  document.addEventListener("keydown", e => { if (e.key === "Escape") closeMore(); });
-  $$("#theme, #theme2").forEach(b => b.onclick = () => { const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); const n = cur === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = n; localStorage.setItem("p11-theme", n); });
+  document.documentElement.dataset.theme = localStorage.getItem("p11-theme") || "light";
+  $("#morebtn").onclick = () => { const m = $("#more"); if (!m.hidden) return closeMore(true); m.hidden = false; $("#morebtn").setAttribute("aria-expanded", "true"); $("a,button", m).focus(); };
+  $("#more").addEventListener("click", e => { if (e.target === $("#more")) closeMore(true); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeMore(true); });
+  $("#back").onclick = () => { location.hash = $("#back").dataset.to || "#/"; };
+  $("#share").onclick = share;
+  $$("#theme, #theme2").forEach(b => b.onclick = () => { const cur = document.documentElement.dataset.theme; const n = cur === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = n; localStorage.setItem("p11-theme", n); });
 }
 async function init() {
   theme();
